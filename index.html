@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audio to Black MP4 &amp; Transcribe</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 720px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.5;
+      color: #111;
+      background: #fff;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+    .subtitle { margin: 0; color: #555; font-size: 0.9rem; }
+    .instructions { margin: 0 0 1rem; font-size: 0.9rem; color: #333; }
+    .instructions p { margin: 0 0 0.25rem; }
+    .instructions ol { margin: 0; padding-left: 1.25rem; }
+    .instructions a { color: inherit; }
+    .drop-zone {
+      border: 1px dashed #999;
+      padding: 1.25rem;
+      text-align: center;
+      margin-bottom: 1rem;
+      cursor: pointer;
+    }
+    .drop-zone.over { border-color: #111; background: #f5f5f5; }
+    .drop-zone input { display: none; }
+    .file-info { font-size: 0.85rem; color: #444; margin: 0.5rem 0; }
+    audio { width: 100%; display: block; margin: 0.75rem 0; background: #000; }
+    .tabs {
+      display: flex;
+      gap: 0.25rem;
+      border-bottom: 1px solid #999;
+      margin: 1rem 0 0;
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      border-bottom: none;
+      background: transparent;
+      color: #555;
+      padding: 0.45rem 0.9rem;
+    }
+    .tab-btn.active {
+      border-color: #999;
+      background: #fff;
+      color: #111;
+      font-weight: 600;
+      margin-bottom: -1px;
+      padding-bottom: calc(0.45rem + 1px);
+    }
+    .tab-panel {
+      border: 1px solid #999;
+      border-top: none;
+      padding: 1rem;
+      margin-bottom: 0.75rem;
+    }
+    .tab-desc {
+      margin: 0 0 0.4rem;
+      font-size: 0.88rem;
+      color: #444;
+    }
+    .tab-links {
+      margin: 0 0 0.85rem;
+      font-size: 0.82rem;
+      color: #555;
+    }
+    .tab-links a { color: inherit; }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      align-items: flex-start;
+    }
+    .action-group {
+      display: flex;
+      gap: 0.4rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button, select {
+      font: inherit;
+      font-size: 0.9rem;
+      padding: 0.4rem 0.7rem;
+      border: 1px solid #999;
+      background: #f8f8f8;
+      color: #111;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #eee; }
+    button:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status { font-size: 0.85rem; color: #333; margin: 0.75rem 0 0.25rem; }
+    .status:empty { display: none; }
+    progress { width: 100%; height: 0.75rem; margin: 0.25rem 0 0; display: block; }
+    .section { border-top: 1px solid #ddd; padding-top: 1rem; margin-top: 1rem; }
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .section h2 { font-size: 1rem; margin: 0; }
+    .output-actions { margin-top: 0.75rem; }
+    .transcript-box {
+      border: 1px solid #ccc;
+      padding: 0.75rem;
+      max-height: 22rem;
+      overflow-y: auto;
+      font-size: 0.9rem;
+      white-space: pre-wrap;
+    }
+    .segment { margin-bottom: 0.4rem; }
+    .segment:last-child { margin-bottom: 0; }
+    .ts { color: #555; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; margin-right: 0.4rem; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 data-i18n="heading">Audio to Video &amp; Transcribe</h1>
+      <p class="subtitle" data-i18n="subtitle">Runs locally in your browser. No files are uploaded.</p>
+    </div>
+    <select id="uiLangSelect" data-i18n-aria="uiLangLabel" aria-label="Interface language">
+      <option value="en">English</option>
+      <option value="zh-Hans">简体中文</option>
+      <option value="zh-Hant">繁體中文</option>
+      <option value="vi">Tiếng Việt</option>
+    </select>
+  </div>
+
+  <div class="instructions">
+    <p data-i18n="ytStepsHeading">Steps to use with YouTube:</p>
+    <ol>
+      <li data-i18n="ytStep1">Convert to video</li>
+      <li><a href="https://support.google.com/youtube/answer/57407" target="_blank" rel="noopener noreferrer" data-i18n="ytStep2">Upload .mp4 to YouTube</a></li>
+      <li data-i18n="ytStep3">Transcribe</li>
+      <li><a href="https://support.google.com/youtube/answer/2734796" target="_blank" rel="noopener noreferrer" data-i18n="ytStep4">Upload .srt to YouTube</a></li>
+    </ol>
+  </div>
+
+  <div id="dropZone" class="drop-zone" tabindex="0" role="button" data-i18n-aria="dropZoneAria" aria-label="Choose an audio file">
+    <input id="fileInput" type="file" accept="audio/*">
+    <span data-i18n="dropPrefix">Drop an audio file here or </span><u data-i18n="dropLink">choose a file</u>
+  </div>
+
+  <div id="fileDetails" class="hidden">
+    <div id="fileInfo" class="file-info"></div>
+    <audio id="audioPreview" controls></audio>
+  </div>
+
+  <div class="tabs" role="tablist" data-i18n-aria="tabsAria" aria-label="Tool modes">
+    <button id="tabConvert" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelConvert" data-i18n="convertBtn">Convert to Video</button>
+    <button id="tabTranscribe" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panelTranscribe" data-i18n="transcribeBtn">Transcribe</button>
+  </div>
+
+  <div id="panelConvert" class="tab-panel" role="tabpanel" aria-labelledby="tabConvert">
+    <p class="tab-desc" data-i18n="convertDesc"></p>
+    <p class="tab-links">
+      <a href="https://github.com/ffmpegwasm/ffmpeg.wasm" target="_blank" rel="noopener noreferrer">ffmpeg.wasm</a> ·
+      <a href="https://www.npmjs.com/package/@ffmpeg/core" target="_blank" rel="noopener noreferrer">@ffmpeg/core</a> ·
+      <a href="https://github.com/tejaswigowda/ffmpeg-webCLI" target="_blank" rel="noopener noreferrer">ffmpeg-webCLI</a>
+    </p>
+    <div class="controls">
+      <div class="action-group">
+        <select id="resolutionSelect" data-i18n-aria="resolutionAria" aria-label="Video resolution">
+          <option value="1280x720" selected>720p (1280x720)</option>
+          <option value="1920x1080">1080p (1920x1080)</option>
+        </select>
+      </div>
+      <button id="convertBtn" type="button" data-i18n="convertBtn" disabled>Convert to Video</button>
+    </div>
+
+    <div id="convertStatus" class="status"></div>
+    <progress id="convertProgress" class="hidden" value="0" max="100"></progress>
+
+    <div id="videoSection" class="output-actions hidden">
+      <button id="downloadVideoBtn" type="button" data-i18n="downloadMp4">Download MP4</button>
+    </div>
+  </div>
+
+  <div id="panelTranscribe" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabTranscribe">
+    <p class="tab-desc" data-i18n="transcribeDesc"></p>
+    <p class="tab-links">
+      <a href="https://github.com/openai/whisper" target="_blank" rel="noopener noreferrer">Whisper</a> ·
+      <a href="https://github.com/huggingface/transformers.js" target="_blank" rel="noopener noreferrer">Transformers.js</a> ·
+      <a href="https://github.com/xenova/whisper-web" target="_blank" rel="noopener noreferrer">whisper-web</a> ·
+      <a href="https://huggingface.co/Xenova/whisper-tiny" target="_blank" rel="noopener noreferrer">Xenova/whisper-tiny</a> ·
+      <a href="https://huggingface.co/Xenova/whisper-base" target="_blank" rel="noopener noreferrer">base</a> ·
+      <a href="https://huggingface.co/Xenova/whisper-small" target="_blank" rel="noopener noreferrer">small</a> ·
+      <a href="https://huggingface.co/Xenova/whisper-medium" target="_blank" rel="noopener noreferrer">medium</a>
+    </p>
+    <div class="controls">
+      <div class="action-group">
+        <select id="modelSelect" data-i18n-aria="modelAria" aria-label="Whisper model">
+          <option value="tiny">tiny (~39 MB)</option>
+          <option value="base" selected>base (~140 MB)</option>
+          <option value="small">small (~466 MB)</option>
+          <option value="medium">medium (~1.5 GB)</option>
+        </select>
+        <select id="languageSelect" data-i18n-aria="languageAria" aria-label="Audio language">
+          <option value="auto" data-i18n="autoDetect">Auto-detect</option>
+        </select>
+      </div>
+      <button id="transcribeBtn" type="button" data-i18n="transcribeBtn" disabled>Transcribe</button>
+    </div>
+
+    <div id="transcribeStatus" class="status"></div>
+    <progress id="transcribeProgress" class="hidden" value="0" max="100"></progress>
+
+    <div id="transcriptSection" class="section hidden">
+      <div class="section-header">
+        <h2 data-i18n="transcriptHeading">Transcript</h2>
+        <div class="action-group">
+          <button id="copyBtn" type="button" data-i18n="copyBtn" disabled>Copy</button>
+          <button id="downloadTxtBtn" type="button" data-i18n="downloadTxt" disabled>Download .txt</button>
+          <button id="downloadSrtBtn" type="button" data-i18n="downloadSrt" disabled>Download .srt</button>
+        </div>
+      </div>
+      <div id="transcriptBox" class="transcript-box"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    const FFMPEG_ESM_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js';
+    const FFMPEG_UTIL_URL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js';
+    const FFMPEG_CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
+
+    // Whisper's 57 officially supported languages (<50% WER on FLEURS/Common Voice).
+    // Sources:
+    // - OpenAI Speech-to-Text docs: https://platform.openai.com/docs/guides/speech-to-text#supported-languages
+    // - Whisper paper (Radford et al., 2022): https://arxiv.org/abs/2212.04356
+    // - Tokenizer language IDs: https://github.com/openai/whisper/blob/main/whisper/tokenizer.py
+    const LANGUAGES = [
+      ['af', 'afrikaans', 'Afrikaans'], ['ar', 'arabic', 'العربية'], ['hy', 'armenian', 'Հայերեն'],
+      ['az', 'azerbaijani', 'Azərbaycan'], ['be', 'belarusian', 'Беларуская'], ['bs', 'bosnian', 'Bosanski'],
+      ['bg', 'bulgarian', 'Български'], ['ca', 'catalan', 'Català'], ['zh', 'chinese', '中文'],
+      ['hr', 'croatian', 'Hrvatski'], ['cs', 'czech', 'Čeština'], ['da', 'danish', 'Dansk'],
+      ['nl', 'dutch', 'Nederlands'], ['en', 'english', 'English'], ['et', 'estonian', 'Eesti'],
+      ['fi', 'finnish', 'Suomi'], ['fr', 'french', 'Français'], ['gl', 'galician', 'Galego'],
+      ['de', 'german', 'Deutsch'], ['el', 'greek', 'Ελληνικά'], ['he', 'hebrew', 'עברית'],
+      ['hi', 'hindi', 'हिन्दी'], ['hu', 'hungarian', 'Magyar'], ['is', 'icelandic', 'Íslenska'],
+      ['id', 'indonesian', 'Bahasa Indonesia'], ['it', 'italian', 'Italiano'], ['ja', 'japanese', '日本語'],
+      ['kn', 'kannada', 'ಕನ್ನಡ'], ['kk', 'kazakh', 'Қазақша'], ['ko', 'korean', '한국어'],
+      ['lv', 'latvian', 'Latviešu'], ['lt', 'lithuanian', 'Lietuvių'], ['mk', 'macedonian', 'Македонски'],
+      ['ms', 'malay', 'Bahasa Melayu'], ['mi', 'maori', 'Māori'], ['mr', 'marathi', 'मराठी'],
+      ['ne', 'nepali', 'नेपाली'], ['no', 'norwegian', 'Norsk'], ['fa', 'persian', 'فارسی'],
+      ['pl', 'polish', 'Polski'], ['pt', 'portuguese', 'Português'], ['ro', 'romanian', 'Română'],
+      ['ru', 'russian', 'Русский'], ['sr', 'serbian', 'Српски'], ['sk', 'slovak', 'Slovenčina'],
+      ['sl', 'slovenian', 'Slovenščina'], ['es', 'spanish', 'Español'], ['sw', 'swahili', 'Kiswahili'],
+      ['sv', 'swedish', 'Svenska'], ['tl', 'tagalog', 'Tagalog'], ['ta', 'tamil', 'தமிழ்'],
+      ['th', 'thai', 'ไทย'], ['tr', 'turkish', 'Türkçe'], ['uk', 'ukrainian', 'Українська'],
+      ['ur', 'urdu', 'اردو'], ['vi', 'vietnamese', 'Tiếng Việt'], ['cy', 'welsh', 'Cymraeg'],
+    ];
+
+    const LOCALE_ALIASES = {
+      nb: 'no', nn: 'no', fil: 'tl', iw: 'he', in: 'id', cmn: 'zh', yue: 'zh', prs: 'fa',
+    };
+
+    const TRANSLATIONS = {
+      en: {
+        pageTitle: 'Audio to Black MP4 & Transcribe',
+        heading: 'Audio to Video & Transcribe',
+        subtitle: 'Runs locally in your browser. No files are uploaded.',
+        uiLangLabel: 'Interface language',
+        ytStepsHeading: 'Steps to use with YouTube:',
+        ytStep1: 'Convert to video',
+        ytStep2: 'Upload .mp4 to YouTube',
+        ytStep3: 'Transcribe',
+        ytStep4: 'Upload .srt to YouTube',
+        dropZoneAria: 'Choose an audio file',
+        dropPrefix: 'Drop an audio file here or ',
+        dropLink: 'choose a file',
+        tabsAria: 'Tool modes',
+        convertDesc: 'Encodes your audio locally into an H.264/AAC MP4 with a static pure black 1 fps frame (single-threaded WebAssembly, zerolatency).',
+        transcribeDesc: 'Transcribes speech locally using multilingual Whisper ONNX models (16 kHz mono audio, 30s windows with 5s overlap, fp32 encoder / q8 decoder).',
+        convertBtn: 'Convert to Video',
+        resolutionAria: 'Video resolution',
+        transcribeBtn: 'Transcribe',
+        modelAria: 'Whisper model',
+        languageAria: 'Audio language',
+        autoDetect: 'Auto-detect',
+        downloadMp4: 'Download MP4',
+        transcriptHeading: 'Transcript',
+        copyBtn: 'Copy',
+        downloadTxt: 'Download .txt',
+        downloadSrt: 'Download .srt',
+        loadingFfmpeg: 'Loading ffmpeg.wasm (~31 MB on first run)…',
+        preparingAudio: 'Preparing audio…',
+        encodingMp4: 'Encoding black MP4 ({resolution})…',
+        encodingMp4Pct: 'Encoding black MP4 ({resolution})… {pct}%',
+        doneSize: 'Done ({size}).',
+        conversionFailed: 'Conversion failed: {error}',
+        decodingAudio: 'Decoding audio to 16 kHz mono…',
+        decodingFfmpeg: 'Browser decoder unsupported for this file; decoding with ffmpeg.wasm…',
+        loadingWhisper: 'Loading Whisper ({model}) model…',
+        downloadingWhisper: 'Downloading Whisper ({model})… {pct}%',
+        transcribingPct: 'Transcribing… {pct}%',
+        transcriptionComplete: 'Transcription complete.',
+        noSpeech: 'No speech detected.',
+        transcriptionFailed: 'Transcription failed: {error}',
+        waitingSpeech: '(waiting for speech…)',
+        copied: 'Transcript copied to clipboard.',
+        copyFailed: 'Clipboard copy failed.',
+      },
+      'zh-Hans': {
+        pageTitle: '音频转纯黑 MP4 与语音转写',
+        heading: '音频转视频与语音转写',
+        subtitle: '完全在浏览器本地运行，不会上传任何文件。',
+        uiLangLabel: '界面语言',
+        ytStepsHeading: '配合 YouTube 使用的步骤：',
+        ytStep1: '转换为视频',
+        ytStep2: '将 .mp4 上传到 YouTube',
+        ytStep3: '语音转写',
+        ytStep4: '将 .srt 上传到 YouTube',
+        dropZoneAria: '选择音频文件',
+        dropPrefix: '拖放音频文件到此处，或',
+        dropLink: '选择文件',
+        tabsAria: '功能选项卡',
+        convertDesc: '在本地将音频编码为 1 fps 纯黑背景的 H.264/AAC MP4 视频（单线程 WebAssembly、zerolatency 低延迟预设）。',
+        transcribeDesc: '在本地运行多语言 Whisper ONNX 模型进行语音识别（16 kHz 单声道、30 秒窗口 / 5 秒重叠、fp32 编码器 / q8 量化解码器）。',
+        convertBtn: '转换为视频',
+        resolutionAria: '视频分辨率',
+        transcribeBtn: '语音转写',
+        modelAria: 'Whisper 模型',
+        languageAria: '音频语言',
+        autoDetect: '自动检测',
+        downloadMp4: '下载 MP4',
+        transcriptHeading: '转写文本',
+        copyBtn: '复制',
+        downloadTxt: '下载 .txt',
+        downloadSrt: '下载 .srt',
+        loadingFfmpeg: '正在加载 ffmpeg.wasm（首次约 31 MB）…',
+        preparingAudio: '正在准备音频…',
+        encodingMp4: '正在编码纯黑 MP4（{resolution}）…',
+        encodingMp4Pct: '正在编码纯黑 MP4（{resolution}）… {pct}%',
+        doneSize: '完成（{size}）。',
+        conversionFailed: '转换失败：{error}',
+        decodingAudio: '正在将音频解码为 16 kHz 单声道…',
+        decodingFfmpeg: '浏览器不支持此音频格式，改用 ffmpeg.wasm 解码…',
+        loadingWhisper: '正在加载 Whisper（{model}）模型…',
+        downloadingWhisper: '正在下载 Whisper（{model}）… {pct}%',
+        transcribingPct: '正在转写… {pct}%',
+        transcriptionComplete: '转写完成。',
+        noSpeech: '未检测到语音。',
+        transcriptionFailed: '转写失败：{error}',
+        waitingSpeech: '（等待语音输出…）',
+        copied: '已复制转写文本到剪贴板。',
+        copyFailed: '复制到剪贴板失败。',
+      },
+      'zh-Hant': {
+        pageTitle: '音訊轉純黑 MP4 與語音轉錄',
+        heading: '音訊轉影片與語音轉錄',
+        subtitle: '完全在瀏覽器本機執行，不會上傳任何檔案。',
+        uiLangLabel: '介面語言',
+        ytStepsHeading: '搭配 YouTube 使用的步驟：',
+        ytStep1: '轉換為影片',
+        ytStep2: '將 .mp4 上傳至 YouTube',
+        ytStep3: '語音轉錄',
+        ytStep4: '將 .srt 上傳至 YouTube',
+        dropZoneAria: '選擇音訊檔案',
+        dropPrefix: '拖放音訊檔案至此，或',
+        dropLink: '選擇檔案',
+        tabsAria: '功能分頁',
+        convertDesc: '在本機將音訊編碼為 1 fps 純黑背景的 H.264/AAC MP4 影片（單執行緒 WebAssembly、zerolatency 低延遲預設）。',
+        transcribeDesc: '在本機執行多語言 Whisper ONNX 模型進行語音辨識（16 kHz 單聲道、30 秒視窗 / 5 秒重疊、fp32 編碼器 / q8 量化解碼器）。',
+        convertBtn: '轉換為影片',
+        resolutionAria: '影片解析度',
+        transcribeBtn: '語音轉錄',
+        modelAria: 'Whisper 模型',
+        languageAria: '音訊語言',
+        autoDetect: '自動偵測',
+        downloadMp4: '下載 MP4',
+        transcriptHeading: '轉錄文字',
+        copyBtn: '複製',
+        downloadTxt: '下載 .txt',
+        downloadSrt: '下載 .srt',
+        loadingFfmpeg: '正在載入 ffmpeg.wasm（首次約 31 MB）…',
+        preparingAudio: '正在準備音訊…',
+        encodingMp4: '正在編碼純黑 MP4（{resolution}）…',
+        encodingMp4Pct: '正在編碼純黑 MP4（{resolution}）… {pct}%',
+        doneSize: '完成（{size}）。',
+        conversionFailed: '轉換失敗：{error}',
+        decodingAudio: '正在將音訊解碼為 16 kHz 單聲道…',
+        decodingFfmpeg: '瀏覽器不支援此音訊格式，改用 ffmpeg.wasm 解碼…',
+        loadingWhisper: '正在載入 Whisper（{model}）模型…',
+        downloadingWhisper: '正在下載 Whisper（{model}）… {pct}%',
+        transcribingPct: '正在轉錄… {pct}%',
+        transcriptionComplete: '轉錄完成。',
+        noSpeech: '未偵測到語音。',
+        transcriptionFailed: '轉錄失敗：{error}',
+        waitingSpeech: '（等待語音輸出…）',
+        copied: '已複製轉錄文字至剪貼簿。',
+        copyFailed: '複製至剪貼簿失敗。',
+      },
+      vi: {
+        pageTitle: 'Chuyển âm thanh sang MP4 nền đen & Phiên âm',
+        heading: 'Chuyển âm thanh sang video & Phiên âm',
+        subtitle: 'Chạy hoàn toàn trên trình duyệt. Không tải tệp lên máy chủ.',
+        uiLangLabel: 'Ngôn ngữ giao diện',
+        ytStepsHeading: 'Các bước sử dụng với YouTube:',
+        ytStep1: 'Chuyển sang video',
+        ytStep2: 'Tải .mp4 lên YouTube',
+        ytStep3: 'Phiên âm',
+        ytStep4: 'Tải .srt lên YouTube',
+        dropZoneAria: 'Chọn tệp âm thanh',
+        dropPrefix: 'Kéo thả tệp âm thanh vào đây hoặc ',
+        dropLink: 'chọn tệp',
+        tabsAria: 'Chế độ công cụ',
+        convertDesc: 'Mã hóa âm thanh cục bộ thành MP4 H.264/AAC với khung hình nền đen 1 fps (WebAssembly đơn luồng, zerolatency).',
+        transcribeDesc: 'Nhận diện giọng nói cục bộ bằng mô hình ONNX Whisper đa ngôn ngữ (âm thanh mono 16 kHz, cửa sổ 30 giây chồng lấp 5 giây, encoder fp32 / decoder q8).',
+        convertBtn: 'Chuyển sang video',
+        resolutionAria: 'Độ phân giải video',
+        transcribeBtn: 'Phiên âm',
+        modelAria: 'Mô hình Whisper',
+        languageAria: 'Ngôn ngữ âm thanh',
+        autoDetect: 'Tự động nhận diện',
+        downloadMp4: 'Tải MP4',
+        transcriptHeading: 'Bản phiên âm',
+        copyBtn: 'Sao chép',
+        downloadTxt: 'Tải .txt',
+        downloadSrt: 'Tải .srt',
+        loadingFfmpeg: 'Đang tải ffmpeg.wasm (~31 MB lần đầu)…',
+        preparingAudio: 'Đang chuẩn bị âm thanh…',
+        encodingMp4: 'Đang mã hóa MP4 nền đen ({resolution})…',
+        encodingMp4Pct: 'Đang mã hóa MP4 nền đen ({resolution})… {pct}%',
+        doneSize: 'Hoàn tất ({size}).',
+        conversionFailed: 'Chuyển đổi thất bại: {error}',
+        decodingAudio: 'Đang giải mã âm thanh sang mono 16 kHz…',
+        decodingFfmpeg: 'Trình duyệt không hỗ trợ định dạng này; đang giải mã bằng ffmpeg.wasm…',
+        loadingWhisper: 'Đang tải mô hình Whisper ({model})…',
+        downloadingWhisper: 'Đang tải xuống Whisper ({model})… {pct}%',
+        transcribingPct: 'Đang phiên âm… {pct}%',
+        transcriptionComplete: 'Phiên âm hoàn tất.',
+        noSpeech: 'Không phát hiện giọng nói.',
+        transcriptionFailed: 'Phiên âm thất bại: {error}',
+        waitingSpeech: '(đang chờ giọng nói…)',
+        copied: 'Đã sao chép bản phiên âm vào bộ nhớ tạm.',
+        copyFailed: 'Không thể sao chép vào bộ nhớ tạm.',
+      },
+    };
+
+    const el = {
+      uiLangSelect: document.getElementById('uiLangSelect'),
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      fileDetails: document.getElementById('fileDetails'),
+      fileInfo: document.getElementById('fileInfo'),
+      audioPreview: document.getElementById('audioPreview'),
+      tabConvert: document.getElementById('tabConvert'),
+      tabTranscribe: document.getElementById('tabTranscribe'),
+      panelConvert: document.getElementById('panelConvert'),
+      panelTranscribe: document.getElementById('panelTranscribe'),
+      convertBtn: document.getElementById('convertBtn'),
+      resolutionSelect: document.getElementById('resolutionSelect'),
+      transcribeBtn: document.getElementById('transcribeBtn'),
+      modelSelect: document.getElementById('modelSelect'),
+      languageSelect: document.getElementById('languageSelect'),
+      convertStatus: document.getElementById('convertStatus'),
+      convertProgress: document.getElementById('convertProgress'),
+      transcribeStatus: document.getElementById('transcribeStatus'),
+      transcribeProgress: document.getElementById('transcribeProgress'),
+      videoSection: document.getElementById('videoSection'),
+      downloadVideoBtn: document.getElementById('downloadVideoBtn'),
+      transcriptSection: document.getElementById('transcriptSection'),
+      transcriptBox: document.getElementById('transcriptBox'),
+      copyBtn: document.getElementById('copyBtn'),
+      downloadTxtBtn: document.getElementById('downloadTxtBtn'),
+      downloadSrtBtn: document.getElementById('downloadSrtBtn'),
+    };
+
+    const state = {
+      uiLang: 'en',
+      lastStatus: { convert: null, transcribe: null },
+      file: null,
+      duration: 0,
+      busy: false,
+      audioUrl: null,
+      videoBlob: null,
+      segments: [],
+      ffmpeg: null,
+      ffmpegFetchFile: null,
+      onFFmpegLog: null,
+      onFFmpegProgress: null,
+      whisperWorker: null,
+    };
+
+    init();
+
+    function init() {
+      initI18n();
+      populateLanguages();
+      bindEvents();
+    }
+
+    function initI18n() {
+      state.uiLang = detectUiLocale();
+      el.uiLangSelect.value = state.uiLang;
+      applyTranslations();
+    }
+
+    function detectUiLocale() {
+      try {
+        const saved = localStorage.getItem('uiLang');
+        if (saved && TRANSLATIONS[saved]) return saved;
+      } catch (_) {
+        // Ignore storage access errors.
+      }
+      const tags = navigator.languages?.length ? navigator.languages : [navigator.language];
+      for (const raw of tags) {
+        if (!raw) continue;
+        const tag = raw.toLowerCase();
+        if (tag === 'vi' || tag.startsWith('vi-')) return 'vi';
+        if (
+          tag.startsWith('zh-hant') ||
+          tag.startsWith('zh-tw') ||
+          tag.startsWith('zh-hk') ||
+          tag.startsWith('zh-mo')
+        ) {
+          return 'zh-Hant';
+        }
+        if (tag === 'zh' || tag.startsWith('zh-')) return 'zh-Hans';
+      }
+      return 'en';
+    }
+
+    function applyTranslations() {
+      document.documentElement.lang = state.uiLang;
+      document.title = t('pageTitle');
+      for (const node of document.querySelectorAll('[data-i18n]')) {
+        node.textContent = t(node.dataset.i18n);
+      }
+      for (const node of document.querySelectorAll('[data-i18n-aria]')) {
+        node.setAttribute('aria-label', t(node.dataset.i18nAria));
+      }
+      if (state.lastStatus.convert) {
+        el.convertStatus.textContent = t(state.lastStatus.convert.key, state.lastStatus.convert.vars);
+      }
+      if (state.lastStatus.transcribe) {
+        el.transcribeStatus.textContent = t(state.lastStatus.transcribe.key, state.lastStatus.transcribe.vars);
+      }
+    }
+
+    function t(key, vars = {}) {
+      const dict = TRANSLATIONS[state.uiLang] || TRANSLATIONS.en;
+      const template = dict[key] ?? TRANSLATIONS.en[key] ?? key;
+      return template.replace(/\{(\w+)\}/g, (_, name) => (
+        vars[name] !== undefined ? String(vars[name]) : ''
+      ));
+    }
+
+    function populateLanguages() {
+      const sorted = [...LANGUAGES].sort((a, b) => a[2].localeCompare(b[2]));
+      for (const [, value, nativeName] of sorted) {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = nativeName;
+        el.languageSelect.appendChild(opt);
+      }
+      el.languageSelect.value = detectBrowserLanguage();
+    }
+
+    function detectBrowserLanguage() {
+      const tags = navigator.languages?.length ? navigator.languages : [navigator.language];
+      return matchWhisperLanguage(tags);
+    }
+
+    function bindEvents() {
+      el.tabConvert.addEventListener('click', () => switchTab('convert'));
+      el.tabTranscribe.addEventListener('click', () => switchTab('transcribe'));
+
+      el.uiLangSelect.addEventListener('change', () => {
+        state.uiLang = el.uiLangSelect.value;
+        try {
+          localStorage.setItem('uiLang', state.uiLang);
+        } catch (_) {
+          // Ignore storage access errors.
+        }
+        applyTranslations();
+        if (!state.busy) {
+          el.languageSelect.value = matchWhisperLanguage([state.uiLang]);
+        }
+      });
+
+      el.dropZone.addEventListener('click', () => el.fileInput.click());
+      el.dropZone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          el.fileInput.click();
+        }
+      });
+      el.dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropZone.classList.add('over');
+      });
+      el.dropZone.addEventListener('dragleave', () => el.dropZone.classList.remove('over'));
+      el.dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropZone.classList.remove('over');
+        if (e.dataTransfer?.files?.length) handleFileSelection(e.dataTransfer.files[0]);
+      });
+
+      el.fileInput.addEventListener('change', () => {
+        if (el.fileInput.files?.length) handleFileSelection(el.fileInput.files[0]);
+        el.fileInput.value = '';
+      });
+
+      el.audioPreview.addEventListener('loadedmetadata', () => {
+        if (Number.isFinite(el.audioPreview.duration)) {
+          state.duration = el.audioPreview.duration;
+          updateFileInfo();
+        }
+      });
+
+      el.convertBtn.addEventListener('click', handleConvertToVideo);
+      el.transcribeBtn.addEventListener('click', handleTranscribe);
+      el.downloadVideoBtn.addEventListener('click', downloadVideo);
+      el.copyBtn.addEventListener('click', copyTranscript);
+      el.downloadTxtBtn.addEventListener('click', () => downloadTranscript('txt'));
+      el.downloadSrtBtn.addEventListener('click', () => downloadTranscript('srt'));
+    }
+
+    function switchTab(tab) {
+      const isConvert = tab === 'convert';
+      el.tabConvert.classList.toggle('active', isConvert);
+      el.tabTranscribe.classList.toggle('active', !isConvert);
+      el.tabConvert.setAttribute('aria-selected', String(isConvert));
+      el.tabTranscribe.setAttribute('aria-selected', String(!isConvert));
+      el.panelConvert.classList.toggle('hidden', !isConvert);
+      el.panelTranscribe.classList.toggle('hidden', isConvert);
+    }
+
+    function matchWhisperLanguage(tags) {
+      const byCode = new Map(LANGUAGES.map(([code, value]) => [code, value]));
+      for (const tag of tags) {
+        if (!tag) continue;
+        const base = tag.toLowerCase().split(/[-_]/)[0];
+        const code = LOCALE_ALIASES[base] || base;
+        if (byCode.has(code)) return byCode.get(code);
+      }
+      return 'auto';
+    }
+
+    function handleFileSelection(file) {
+      if (!file) return;
+      state.file = file;
+      state.duration = 0;
+
+      clearOutputs();
+      if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
+      state.audioUrl = URL.createObjectURL(file);
+      el.audioPreview.src = state.audioUrl;
+      el.fileDetails.classList.remove('hidden');
+      updateFileInfo();
+      setStatus('convert', '');
+      setStatus('transcribe', '');
+      hideProgress('convert');
+      hideProgress('transcribe');
+      syncControls();
+    }
+
+    function updateFileInfo() {
+      if (!state.file) return;
+      const parts = [state.file.name, formatBytes(state.file.size)];
+      if (state.duration > 0) parts.push(formatDisplayTimestamp(state.duration));
+      el.fileInfo.textContent = parts.join(' • ');
+    }
+
+    async function handleConvertToVideo() {
+      if (!state.file || state.busy) return;
+      setBusy(true);
+      clearVideoOutput();
+
+      const resolution = el.resolutionSelect.value;
+      const inName = 'input.' + getExtension(state.file.name, 'audio');
+      let lastError = '';
+
+      try {
+        // Release Whisper ONNX weights before loading ffmpeg.wasm to avoid OOM.
+        terminateWhisperWorker();
+
+        setStatus('convert', 'loadingFfmpeg');
+        showProgress('convert', 0);
+        const { ffmpeg, fetchFile } = await ensureFFmpeg((msg) => {
+          if (msg) lastError = msg;
+        }, (pct) => {
+          showProgress('convert', pct);
+          setStatus('convert', 'encodingMp4Pct', { resolution, pct });
+        });
+
+        setStatus('convert', 'preparingAudio');
+        await ffmpeg.writeFile(inName, await fetchFile(state.file));
+
+        setStatus('convert', 'encodingMp4', { resolution });
+        const durationStr = state.duration > 0 ? state.duration.toFixed(3) : '';
+        const colorSource = durationStr
+          ? `color=c=black:s=${resolution}:r=1:d=${durationStr}`
+          : `color=c=black:s=${resolution}:r=1`;
+
+        let exitCode = await ffmpeg.exec([
+          '-f', 'lavfi',
+          '-i', colorSource,
+          '-i', inName,
+          '-c:v', 'libx264',
+          '-tune', 'zerolatency',
+          '-pix_fmt', 'yuv420p',
+          '-c:a', 'aac',
+          '-b:a', '192k',
+          '-shortest',
+          '-movflags', '+faststart',
+          '-y', 'output.mp4',
+        ]);
+
+        // Fallback if lavfi color source is not available in the WASM build.
+        if (exitCode !== 0) {
+          const [w, h] = resolution.split('x').map(Number);
+          const pngBytes = await createBlackPng(w, h);
+          await ffmpeg.writeFile('black.png', pngBytes);
+          const loopInputArgs = durationStr
+            ? ['-loop', '1', '-framerate', '1', '-t', durationStr, '-i', 'black.png']
+            : ['-loop', '1', '-framerate', '1', '-i', 'black.png'];
+          exitCode = await ffmpeg.exec([
+            ...loopInputArgs,
+            '-i', inName,
+            '-c:v', 'libx264',
+            '-tune', 'zerolatency',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-b:a', '192k',
+            '-shortest',
+            '-movflags', '+faststart',
+            '-y', 'output.mp4',
+          ]);
+        }
+
+        if (exitCode !== 0) {
+          throw new Error(lastError || `ffmpeg exited with code ${exitCode}`);
+        }
+
+        const outData = await ffmpeg.readFile('output.mp4');
+        state.videoBlob = new Blob([outData], { type: 'video/mp4' });
+        el.videoSection.classList.remove('hidden');
+        showProgress('convert', 100);
+        setStatus('convert', 'doneSize', { size: formatBytes(state.videoBlob.size) });
+      } catch (err) {
+        setStatus('convert', 'conversionFailed', { error: getErrorMessage(err) });
+        hideProgress('convert');
+      } finally {
+        await safeDeleteFiles([inName, 'black.png', 'output.mp4']);
+        setBusy(false);
+      }
+    }
+
+    async function handleTranscribe() {
+      if (!state.file || state.busy) return;
+      setBusy(true);
+      clearTranscriptOutput();
+
+      const model = el.modelSelect.value;
+      const language = el.languageSelect.value;
+
+      try {
+        setStatus('transcribe', 'decodingAudio');
+        showProgress('transcribe', 0);
+        const audio16k = await decodeAudioTo16kMono(state.file);
+
+        // Unload ffmpeg.wasm if it was loaded (e.g., from video conversion or fallback decode).
+        unloadFFmpeg();
+
+        el.transcriptSection.classList.remove('hidden');
+        const segments = await runWhisperInWorker(audio16k, model, language);
+        state.segments = segments;
+        renderSegments(segments);
+        setTranscriptActionsEnabled(segments.length > 0);
+        showProgress('transcribe', 100);
+        setStatus('transcribe', segments.length > 0 ? 'transcriptionComplete' : 'noSpeech');
+      } catch (err) {
+        setStatus('transcribe', 'transcriptionFailed', { error: getErrorMessage(err) });
+        hideProgress('transcribe');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function decodeAudioTo16kMono(file) {
+      try {
+        return await decodeWithAudioContext(file);
+      } catch (_) {
+        setStatus('transcribe', 'decodingFfmpeg');
+        return decodeWithFFmpeg(file);
+      }
+    }
+
+    async function decodeWithAudioContext(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx({ sampleRate: 16000 });
+      try {
+        const decoded = await ctx.decodeAudioData(arrayBuffer);
+        const mono = mixToMono(decoded);
+        return decoded.sampleRate === 16000 ? mono : resampleLinear(mono, decoded.sampleRate, 16000);
+      } finally {
+        await ctx.close().catch(() => {});
+      }
+    }
+
+    function mixToMono(audioBuffer) {
+      if (audioBuffer.numberOfChannels === 1) {
+        return new Float32Array(audioBuffer.getChannelData(0));
+      }
+      if (audioBuffer.numberOfChannels === 2) {
+        const left = audioBuffer.getChannelData(0);
+        const right = audioBuffer.getChannelData(1);
+        const out = new Float32Array(left.length);
+        const scale = Math.SQRT2 / 2;
+        for (let i = 0; i < left.length; i++) {
+          out[i] = scale * (left[i] + right[i]);
+        }
+        return out;
+      }
+      const len = audioBuffer.length;
+      const channels = audioBuffer.numberOfChannels;
+      const out = new Float32Array(len);
+      for (let c = 0; c < channels; c++) {
+        const data = audioBuffer.getChannelData(c);
+        for (let i = 0; i < len; i++) out[i] += data[i] / channels;
+      }
+      return out;
+    }
+
+    function resampleLinear(samples, fromRate, toRate) {
+      if (!fromRate || fromRate === toRate) return samples;
+      const ratio = fromRate / toRate;
+      const newLength = Math.round(samples.length / ratio);
+      const result = new Float32Array(newLength);
+      for (let i = 0; i < newLength; i++) {
+        const srcPos = i * ratio;
+        const idx = Math.floor(srcPos);
+        const frac = srcPos - idx;
+        const a = samples[idx] || 0;
+        const b = idx + 1 < samples.length ? samples[idx + 1] : a;
+        result[i] = a + (b - a) * frac;
+      }
+      return result;
+    }
+
+    async function decodeWithFFmpeg(file) {
+      const inName = 'input.' + getExtension(file.name, 'audio');
+      const { ffmpeg, fetchFile } = await ensureFFmpeg();
+      try {
+        await ffmpeg.writeFile(inName, await fetchFile(file));
+        const exitCode = await ffmpeg.exec([
+          '-i', inName,
+          '-acodec', 'pcm_s16le',
+          '-ar', '16000',
+          '-ac', '1',
+          '-f', 'wav',
+          '-y', 'audio.wav',
+        ]);
+        if (exitCode !== 0) {
+          throw new Error(`ffmpeg audio decode failed with exit code ${exitCode}`);
+        }
+        const wavBytes = await ffmpeg.readFile('audio.wav');
+        return parsePcm16Wav(wavBytes);
+      } finally {
+        await safeDeleteFiles([inName, 'audio.wav']);
+      }
+    }
+
+    function parsePcm16Wav(wavBytes) {
+      const buf = wavBytes.buffer.slice(wavBytes.byteOffset, wavBytes.byteOffset + wavBytes.byteLength);
+      const view = new DataView(buf);
+      let offset = 12;
+      let dataOffset = 44;
+      let dataSize = buf.byteLength - 44;
+
+      while (offset + 8 <= buf.byteLength) {
+        const id = String.fromCharCode(
+          view.getUint8(offset),
+          view.getUint8(offset + 1),
+          view.getUint8(offset + 2),
+          view.getUint8(offset + 3),
+        );
+        const size = view.getUint32(offset + 4, true);
+        if (id === 'data') {
+          dataOffset = offset + 8;
+          dataSize = Math.min(size, buf.byteLength - dataOffset);
+          break;
+        }
+        offset += 8 + size + (size % 2);
+      }
+
+      const numSamples = Math.floor(dataSize / 2);
+      if (numSamples <= 0) throw new Error('Decoded audio is empty.');
+      const out = new Float32Array(numSamples);
+      for (let i = 0; i < numSamples; i++) {
+        out[i] = view.getInt16(dataOffset + i * 2, true) / 32768.0;
+      }
+      return out;
+    }
+
+    function runWhisperInWorker(audio16k, model, language) {
+      return new Promise((resolve, reject) => {
+        if (!state.whisperWorker) {
+          state.whisperWorker = new Worker('./whisper-worker.js', { type: 'module' });
+        }
+        const worker = state.whisperWorker;
+
+        const cleanup = () => {
+          worker.removeEventListener('message', onMessage);
+          worker.removeEventListener('error', onError);
+        };
+
+        const onMessage = ({ data }) => {
+          if (data.type === 'status') {
+            if (data.stage === 'loading-model') {
+              setStatus('transcribe', 'loadingWhisper', { model: data.model });
+            } else if (data.stage === 'transcribing') {
+              setStatus('transcribe', 'transcribingPct', { pct: 0 });
+              showProgress('transcribe', 0);
+            }
+          } else if (data.type === 'model-progress') {
+            setStatus('transcribe', 'downloadingWhisper', { model, pct: data.pct });
+            showProgress('transcribe', data.pct);
+          } else if (data.type === 'progress') {
+            setStatus('transcribe', 'transcribingPct', { pct: data.pct });
+            showProgress('transcribe', data.pct);
+            renderSegments(data.segments);
+          } else if (data.type === 'complete') {
+            cleanup();
+            resolve(data.segments || []);
+          } else if (data.type === 'error') {
+            cleanup();
+            reject(new Error(data.message || 'Whisper worker error'));
+          }
+        };
+
+        const onError = (err) => {
+          cleanup();
+          terminateWhisperWorker();
+          reject(new Error(err.message || 'Whisper worker crashed'));
+        };
+
+        worker.addEventListener('message', onMessage);
+        worker.addEventListener('error', onError);
+        worker.postMessage({ type: 'transcribe', audio: audio16k, model, language }, [audio16k.buffer]);
+      });
+    }
+
+    function terminateWhisperWorker() {
+      if (state.whisperWorker) {
+        state.whisperWorker.terminate();
+        state.whisperWorker = null;
+      }
+    }
+
+    async function ensureFFmpeg(onLog, onProgress) {
+      state.onFFmpegLog = onLog || null;
+      state.onFFmpegProgress = onProgress || null;
+
+      if (!state.ffmpeg) {
+        const [{ FFmpeg }, { fetchFile }] = await Promise.all([
+          import(FFMPEG_ESM_URL),
+          import(FFMPEG_UTIL_URL),
+        ]);
+        const ffmpeg = new FFmpeg();
+        ffmpeg.on('log', ({ message }) => {
+          if (state.onFFmpegLog) state.onFFmpegLog(message);
+        });
+        ffmpeg.on('progress', ({ progress, time }) => {
+          if (!state.onFFmpegProgress) return;
+          let pct = 0;
+          if (typeof time === 'number' && time > 0 && state.duration > 0) {
+            pct = Math.round(((time / 1e6) / state.duration) * 100);
+          } else if (typeof progress === 'number' && progress > 0 && progress <= 1) {
+            pct = Math.round(progress * 100);
+          }
+          state.onFFmpegProgress(Math.max(0, Math.min(99, pct)));
+        });
+
+        await ffmpeg.load({
+          classWorkerURL: new URL('./ffmpeg-worker.js', location.href).href,
+          coreURL: `${FFMPEG_CORE_BASE}/ffmpeg-core.js`,
+          wasmURL: `${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`,
+        });
+
+        state.ffmpeg = ffmpeg;
+        state.ffmpegFetchFile = fetchFile;
+      }
+      return { ffmpeg: state.ffmpeg, fetchFile: state.ffmpegFetchFile };
+    }
+
+    function unloadFFmpeg() {
+      if (state.ffmpeg) {
+        try {
+          state.ffmpeg.terminate();
+        } catch (_) {
+          // Ignore termination errors.
+        }
+        state.ffmpeg = null;
+      }
+    }
+
+    async function safeDeleteFiles(paths) {
+      if (!state.ffmpeg) return;
+      for (const path of paths) {
+        try {
+          await state.ffmpeg.deleteFile(path);
+        } catch (_) {
+          // Ignore missing files.
+        }
+      }
+    }
+
+    function createBlackPng(width, height) {
+      return new Promise((resolve, reject) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, width, height);
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            reject(new Error('Failed to create black PNG frame.'));
+            return;
+          }
+          blob.arrayBuffer().then((buf) => resolve(new Uint8Array(buf)), reject);
+        }, 'image/png');
+      });
+    }
+
+    function renderSegments(segments) {
+      el.transcriptBox.textContent = '';
+      if (!segments || segments.length === 0) {
+        el.transcriptBox.textContent = t('waitingSpeech');
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const seg of segments) {
+        const row = document.createElement('div');
+        row.className = 'segment';
+
+        const ts = document.createElement('span');
+        ts.className = 'ts';
+        ts.textContent = `[${formatDisplayTimestamp(seg.start)}]`;
+
+        const txt = document.createElement('span');
+        txt.textContent = seg.text;
+
+        row.appendChild(ts);
+        row.appendChild(txt);
+        frag.appendChild(row);
+      }
+      el.transcriptBox.appendChild(frag);
+    }
+
+    function downloadVideo() {
+      if (!state.videoBlob) return;
+      triggerDownload(state.videoBlob, getBaseName(state.file?.name) + '.mp4');
+    }
+
+    async function copyTranscript() {
+      if (!state.segments.length) return;
+      const text = buildPlainText(state.segments);
+      try {
+        await navigator.clipboard.writeText(text);
+        setStatus('transcribe', 'copied');
+      } catch (_) {
+        setStatus('transcribe', 'copyFailed');
+      }
+    }
+
+    function downloadTranscript(format) {
+      if (!state.segments.length) return;
+      const base = getBaseName(state.file?.name);
+      if (format === 'srt') {
+        const srt = buildSrt(state.segments);
+        triggerDownload(new Blob([srt], { type: 'text/plain;charset=utf-8' }), `${base}.srt`);
+      } else {
+        const txt = buildPlainText(state.segments);
+        triggerDownload(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `${base}.txt`);
+      }
+    }
+
+    function buildPlainText(segments) {
+      return segments.map((s) => s.text.trim()).filter(Boolean).join(' ');
+    }
+
+    function buildSrt(segments) {
+      return segments
+        .map((s, i) => {
+          const start = formatSrtTimestamp(s.start);
+          const end = formatSrtTimestamp(Math.max(s.end, s.start + 0.1));
+          return `${i + 1}\n${start} --> ${end}\n${s.text.trim()}\n`;
+        })
+        .join('\n');
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function clearOutputs() {
+      clearVideoOutput();
+      clearTranscriptOutput();
+    }
+
+    function clearVideoOutput() {
+      state.videoBlob = null;
+      el.videoSection.classList.add('hidden');
+    }
+
+    function clearTranscriptOutput() {
+      state.segments = [];
+      el.transcriptBox.textContent = '';
+      el.transcriptSection.classList.add('hidden');
+      setTranscriptActionsEnabled(false);
+    }
+
+    function setTranscriptActionsEnabled(enabled) {
+      el.copyBtn.disabled = !enabled;
+      el.downloadTxtBtn.disabled = !enabled;
+      el.downloadSrtBtn.disabled = !enabled;
+    }
+
+    function setBusy(busy) {
+      state.busy = busy;
+      syncControls();
+    }
+
+    function syncControls() {
+      const hasFile = Boolean(state.file);
+      el.convertBtn.disabled = !hasFile || state.busy;
+      el.transcribeBtn.disabled = !hasFile || state.busy;
+      el.resolutionSelect.disabled = state.busy;
+      el.modelSelect.disabled = state.busy;
+      el.languageSelect.disabled = state.busy;
+    }
+
+    function setStatus(scope, key, vars = {}) {
+      const target = scope === 'convert' ? el.convertStatus : el.transcribeStatus;
+      if (!key) {
+        state.lastStatus[scope] = null;
+        target.textContent = '';
+        return;
+      }
+      state.lastStatus[scope] = { key, vars };
+      target.textContent = t(key, vars);
+    }
+
+    function showProgress(scope, pct) {
+      const bar = scope === 'convert' ? el.convertProgress : el.transcribeProgress;
+      bar.classList.remove('hidden');
+      bar.value = Math.max(0, Math.min(100, pct));
+    }
+
+    function hideProgress(scope) {
+      const bar = scope === 'convert' ? el.convertProgress : el.transcribeProgress;
+      bar.classList.add('hidden');
+      bar.value = 0;
+    }
+
+    function formatDisplayTimestamp(seconds) {
+      const total = Math.max(0, Math.floor(seconds));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const mm = String(m).padStart(2, '0');
+      const ss = String(s).padStart(2, '0');
+      return h > 0 ? `${String(h).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    function formatSrtTimestamp(seconds) {
+      const totalMs = Math.max(0, Math.round(seconds * 1000));
+      const h = Math.floor(totalMs / 3600000);
+      const m = Math.floor((totalMs % 3600000) / 60000);
+      const s = Math.floor((totalMs % 60000) / 1000);
+      const ms = totalMs % 1000;
+      return (
+        String(h).padStart(2, '0') + ':' +
+        String(m).padStart(2, '0') + ':' +
+        String(s).padStart(2, '0') + ',' +
+        String(ms).padStart(3, '0')
+      );
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1048576).toFixed(1)} MB`;
+    }
+
+    function getExtension(filename, fallback) {
+      const idx = filename.lastIndexOf('.');
+      if (idx === -1) return fallback;
+      const ext = filename.slice(idx + 1).toLowerCase().replace(/[^a-z0-9]/g, '');
+      return ext || fallback;
+    }
+
+    function getBaseName(filename) {
+      if (!filename) return 'output';
+      const idx = filename.lastIndexOf('.');
+      return idx > 0 ? filename.slice(0, idx) : filename;
+    }
+
+    function getErrorMessage(err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  </script>
+</body>
+</html>
